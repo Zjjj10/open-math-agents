@@ -1,51 +1,104 @@
 import OMAStatements.S_mo_370007
 import Mathlib
-namespace OMA.S_mo_370007
-noncomputable def raw {A B} (f : Map A B) : Free A →ₗ[ℝ] Tangent B := Finsupp.linearCombination ℝ (fun t : Gen A => inc (push f t.1) t.2)
-@[simp] theorem raw_gen {A B} (f : Map A B) (p : Plot A) (v) : raw f (gen p v) = inc (push f p) v := by simp [raw,gen]
-theorem vanish {A} {x : Free A} (h : Rel A x) : (relations A).mkQ x = 0 := (Submodule.Quotient.mk_eq_zero _).2 (Submodule.subset_span h)
-theorem respects {A B} (f : Map A B) : relations A ≤ (raw f).ker := by
-  apply Submodule.span_le.mpr
-  intro x hx
-  change raw f x = 0
-  change Rel A x at hx
-  cases hx with
-  | add p v w =>
-    have H := vanish (Rel.add (A := B) (push f p) v w)
-    simp only [map_sub, raw_gen, inc] at H ⊢
-    exact H
-  | scale p r v =>
-    have H := vanish (Rel.scale (A := B) (push f p) r v)
-    simp only [map_sub, map_smul, raw_gen, inc] at H ⊢
-    exact H
-  | change p q h sm hz maps triangle v =>
-    have H := vanish (Rel.change (A := B) (push f p) (push f q) h sm hz maps (fun z => congrArg f.f (triangle z)) v)
-    simp only [map_sub, raw_gen, inc] at H ⊢
-    exact H
-noncomputable def deriv {A B} (f : Map A B) : Tangent A →ₗ[ℝ] Tangent B := (relations A).liftQ (raw f) (respects f)
-@[simp] theorem action {A B} (f : Map A B) (p : Plot A) (v) : deriv f (inc p v) = inc (push f p) v := raw_gen f p v
-theorem uniq {A B} (l m : Tangent A →ₗ[ℝ] Tangent B) (h : ∀ p v, l (inc p v) = m (inc p v)) : l = m := by
-  have he : l.comp (relations A).mkQ = m.comp (relations A).mkQ := by
-    apply Finsupp.lhom_ext'
-    intro t
-    apply LinearMap.ext_ring
-    exact h t.1 t.2
-  apply LinearMap.ext
-  intro x
-  obtain ⟨y,rfl⟩ := (relations A).mkQ_surjective x
-  exact LinearMap.congr_fun he y
-end OMA.S_mo_370007
+
 open OMA.S_mo_370007
+
+namespace OMAProof370007
+
+noncomputable def phi {A B : Space} (f : Map A B) : Free A →ₗ[ℝ] Free B :=
+  Finsupp.linearCombination ℝ (fun g : Gen A => (gen (push f g.1) g.2 : Free B))
+
+lemma phi_gen {A B : Space} (f : Map A B) (p : Plot A) (v : E p.D.n) :
+    phi f (gen p v) = gen (push f p) v := by
+  simp only [phi, gen, Finsupp.linearCombination_single, one_smul]
+
+lemma push_ident {A : Space} (p : Plot A) : push (ident A) p = p := rfl
+
+lemma push_comp {A B C : Space} (g : Map B C) (f : Map A B) (p : Plot A) :
+    push (comp g f) p = push g (push f p) := rfl
+
+lemma phi_ident {A : Space} : phi (ident A) = LinearMap.id := by
+  refine Finsupp.lhom_ext (fun i c => ?_)
+  simp only [phi, Finsupp.linearCombination_single, LinearMap.id_apply, push_ident, gen]
+  rw [Finsupp.smul_single, smul_eq_mul, mul_one]
+
+lemma phi_comp {A B C : Space} (g : Map B C) (f : Map A B) :
+    phi (comp g f) = (phi g).comp (phi f) := by
+  refine Finsupp.lhom_ext (fun i c => ?_)
+  simp only [phi, LinearMap.comp_apply, Finsupp.linearCombination_single, gen]
+  rw [LinearMap.map_smul, Finsupp.linearCombination_single, one_smul]
+  rfl
+
+lemma phi_le {A B : Space} (f : Map A B) :
+    relations A ≤ Submodule.comap (phi f) (relations B) := by
+  rw [relations, Submodule.span_le]
+  rintro v hv
+  induction hv with
+  | add p v w =>
+      have h : gen (push f p) (v + w) - gen (push f p) v - gen (push f p) w ∈ relations B :=
+        Submodule.subset_span (Rel.add (push f p) v w)
+      have h2 : phi f (gen p (v + w) - gen p v - gen p w) =
+          gen (push f p) (v + w) - gen (push f p) v - gen (push f p) w := by
+        rw [map_sub, map_sub, phi_gen, phi_gen, phi_gen]
+      change phi f (gen p (v + w) - gen p v - gen p w) ∈ relations B
+      rw [h2]
+      exact h
+  | scale p r v =>
+      have h : gen (push f p) (r • v) - r • gen (push f p) v ∈ relations B :=
+        Submodule.subset_span (Rel.scale (push f p) r v)
+      have h2 : phi f (gen p (r • v) - r • gen p v) =
+          gen (push f p) (r • v) - r • gen (push f p) v := by
+        rw [map_sub, map_smul, phi_gen, phi_gen]
+      change phi f (gen p (r • v) - r • gen p v) ∈ relations B
+      rw [h2]
+      exact h
+  | change p q h sm hz maps triangle v =>
+      have hrel : gen (push f p) v - gen (push f q) (fderiv ℝ h 0 v) ∈ relations B := by
+        refine Submodule.subset_span (Rel.change (push f p) (push f q) h sm hz maps ?_ v)
+        intro z
+        exact congrArg f.f (triangle z)
+      have h2 : phi f (gen p v - gen q (fderiv ℝ h 0 v)) =
+          gen (push f p) v - gen (push f q) (fderiv ℝ h 0 v) := by
+        rw [map_sub, phi_gen, phi_gen]
+      change phi f (gen p v - gen q (fderiv ℝ h 0 v)) ∈ relations B
+      rw [h2]
+      exact hrel
+
+noncomputable def dmap {A B : Space} (f : Map A B) : Tangent A →ₗ[ℝ] Tangent B :=
+  (relations A).liftQ ((relations B).mkQ ∘ₗ phi f) (by
+    rw [LinearMap.ker_comp, Submodule.ker_mkQ]
+    exact phi_le f)
+
+lemma extQ {A C : Space} (u v : Tangent A →ₗ[ℝ] Tangent C)
+    (h : ∀ y : Free A, u ((relations A).mkQ y) = v ((relations A).mkQ y)) : u = v := by
+  refine LinearMap.ext (fun x => ?_)
+  obtain ⟨y, rfl⟩ := Submodule.mkQ_surjective (relations A) x
+  exact h y
+
+end OMAProof370007
+
+open OMAProof370007
+
 theorem OMA.solution : type_of% @OMA.S_mo_370007.main := by
-  refine ⟨fun _ _ f => deriv f, fun _ _ => action, ?_, ?_⟩
+  let D : (A B : Space) → Map A B → Tangent A →ₗ[ℝ] Tangent B := fun A B f => dmap f
+  refine ⟨D, ?_, ?_, ?_⟩
+  · intro A B f p v
+    simp only [D]
+    simp only [dmap, inc]
+    rw [Submodule.mkQ_apply, Submodule.liftQ_apply]
+    simp only [LinearMap.comp_apply, phi_gen]
   · intro A
-    apply uniq
-    intro p v
-    rw [action]
-    rfl
+    simp only [D]
+    apply extQ
+    intro y
+    simp only [dmap]
+    rw [Submodule.mkQ_apply, Submodule.liftQ_apply]
+    simp only [LinearMap.comp_apply, LinearMap.id_apply]
+    exact congrArg (relations A).mkQ (LinearMap.congr_fun phi_ident y)
   · intro A B C f g
-    apply uniq
-    intro p v
-    change deriv (comp g f) (inc p v) = deriv g (deriv f (inc p v))
-    rw [action, action f, action g]
-    rfl
+    simp only [D]
+    apply extQ
+    intro y
+    simp only [dmap, LinearMap.comp_apply]
+    rw [Submodule.mkQ_apply, Submodule.liftQ_apply]
+    exact congrArg (relations C).mkQ (LinearMap.congr_fun (phi_comp (g := g) (f := f)) y)
