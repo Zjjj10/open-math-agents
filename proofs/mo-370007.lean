@@ -35,3 +35,4 @@ theorem OMA.solution : type_of% @OMA.S_mo_370007.main := by
     change dr (comp g f) (inc p v) = dr g (dr f (inc p v))
     rw [ac, ac f, ac g]
     rfl
+-- shorter proof (prooflen 1325 vs 1581 on main, comments/whitespace removed); replacement under the 5%/20-char rule
